@@ -53,11 +53,14 @@ export default async function sitemap({ id }: { id: Promise<string> }): Promise<
     ...page("/data", today),
     ...page("/methodology"),
     ...page("/contact"),
-    ...page("/head-to-head"),
+    ...(lang === DEFAULT_LANG ? page("/head-to-head") : []), // closed to crawlers in the others (robots.ts)
     ...["athletes", "contests", "tournaments", "nations"].flatMap((list) => page(`/explore/${list}`, today)),
     ...data.nations.flatMap((ioc) => page(`/countries/${ioc.toLowerCase()}`, today)),
     ...data.tournaments.flatMap(([id, lastDay]) => page(`/tournaments/${id}`, lastDay)),
-    ...data.athletes
+    // athletes in English only: about 15 thousand pages a language, the crawls of six
+    // languages' athletes ran the server out of memory (2026-11-29); the other languages'
+    // athlete pages stay reachable and indexable through links
+    ...(lang !== DEFAULT_LANG ? [] : data.athletes)
       .filter(([, lastContest, contests]) => indexableAthlete(contests, lastContest, today))
       .flatMap(([id, lastContest]) => page(`/athletes/${id}`, lastContest)),
   ];

@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 
-import { localePath, PUBLISHED } from "@/i18n/locales";
+import { DEFAULT_LANG, localePath, PUBLISHED } from "@/i18n/locales";
 import { SITE } from "@/lib/seo";
 
 // What crawlers may fetch. Every page a crawler opens for the first time after a
@@ -16,14 +16,20 @@ import { SITE } from "@/lib/seo";
 export default function robots(): MetadataRoute.Robots {
   // each closed path once a published language ("/contests/", "/ru/contests/")
   const inEveryLanguage = (paths: string[]) => PUBLISHED.flatMap((locale) => paths.map((path) => localePath(locale.code, path)));
-  const closed = ["/api/", ...inEveryLanguage(["/contests/", "/rankings/*/20", "/explore/*?"])];
+  // head-to-head in the other languages: endless pairs, six times over (OAI-SearchBot fetched ~50
+  // thousand a day in November 2026), the English pairs are enough for search
+  const otherLanguages = PUBLISHED.filter((locale) => locale.code !== DEFAULT_LANG).map((locale) => localePath(locale.code, "/head-to-head"));
+  const closed = ["/api/", ...inEveryLanguage(["/contests/", "/rankings/*/20", "/explore/*?"]), ...otherLanguages];
   const core = [...closed, ...inEveryLanguage(["/athletes/", "/tournaments/", "/explore/", "/head-to-head"])]; // training bots: the core only
   return {
     rules: [
       { userAgent: "*", allow: "/", disallow: closed },
       { userAgent: ["AhrefsBot", "SemrushBot", "SERankingBacklinksBot", "MJ12bot", "DotBot"], disallow: "/" },
+      // Meta's crawlers: ~40 thousand pages and ~1 GB a day in November 2026, no visitors from
+      // Meta (its link previews, facebookexternalhit, are left be)
+      { userAgent: ["meta-webindexer", "meta-externalagent"], disallow: "/" },
       {
-        userAgent: ["GPTBot", "ClaudeBot", "CCBot", "Bytespider", "meta-externalagent", "Amazonbot", "Applebot-Extended"],
+        userAgent: ["GPTBot", "ClaudeBot", "CCBot", "Bytespider", "Amazonbot", "Applebot-Extended"],
         allow: "/",
         disallow: [...core],
       },
