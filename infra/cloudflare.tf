@@ -271,6 +271,23 @@ resource "cloudflare_ruleset" "waf_custom" {
         )))
     EOT
     }, {
+    # Crawlers that render pages in a browser (OAI-SearchBot on 2026-11-30: ~130 thousand
+    # requests a day) let Next prefetch every link of the menu on every page: the same
+    # half-dozen addresses with an RSC header, hundreds of times an hour, each a render on
+    # Render, none from the cache (the cache rule leaves RSC requests out). A crawler needs
+    # the page's HTML only: its RSC and prefetch requests are refused here.
+    description = "www: no RSC or prefetch requests from crawlers"
+    action      = "block"
+    enabled     = true
+    expression  = <<-EOT
+      (http.host eq "www.${var.domain}"
+        and (cf.client.bot or lower(http.user_agent) contains "bot")
+        and (any(http.request.headers.names[*] == "rsc")
+          or any(http.request.headers.names[*] == "RSC")
+          or any(http.request.headers.names[*] == "next-router-prefetch")
+          or any(http.request.headers.names[*] == "Next-Router-Prefetch")))
+    EOT
+    }, {
     # Mid-November 2026: a scraper read every page from tens of thousands of IPs a day
     # (residential proxies), switching its user agent to a current Chrome as soon as
     # the out-of-date ones were challenged. A managed challenge stops a script whatever
