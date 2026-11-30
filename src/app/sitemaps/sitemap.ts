@@ -25,6 +25,12 @@ export default async function sitemap({ id }: { id: Promise<string> }): Promise<
   await connection();
   const [data, updated] = await Promise.all([sitemapData(), lastUpdate()]);
   const today = (updated ?? "1970-01-01").slice(0, 10);
+  // the lists' and tables' content changes when a tournament's results do, not with every
+  // run of the rating: the day of the latest results, so crawlers come back after a
+  // tournament rather than every day (a date that moved daily drew OAI-SearchBot and the
+  // others to read them again and again)
+  const results = data.tournaments.reduce((latest, [, lastDay]) => (lastDay && lastDay > latest ? lastDay : latest), "");
+  const changed = results && results < today ? results : today;
   // no date for the few pages of the 1960s judobase has: search engines reject
   // dates that old, and they say nothing about a page anyway
   const address = (lang: (typeof PUBLISHED)[number]["code"], path: string) => `${SITE}${localePath(lang, path)}`;
@@ -44,18 +50,18 @@ export default async function sitemap({ id }: { id: Promise<string> }): Promise<
         : {}),
     }));
   return [
-    ...page("/", today),
-    ...WEIGHTS.flatMap((w) => page(`/rankings/${w.slug}`, today)),
-    ...page("/rankings/p4p/men", today),
-    ...page("/rankings/p4p/women", today),
-    ...["mixed", "men", "women"].flatMap((kind) => page(`/rankings/teams/${kind}`, today)),
-    ...page("/records", today),
-    ...page("/data", today),
+    ...page("/", changed),
+    ...WEIGHTS.flatMap((w) => page(`/rankings/${w.slug}`, changed)),
+    ...page("/rankings/p4p/men", changed),
+    ...page("/rankings/p4p/women", changed),
+    ...["mixed", "men", "women"].flatMap((kind) => page(`/rankings/teams/${kind}`, changed)),
+    ...page("/records", changed),
+    ...page("/data", changed),
     ...page("/methodology"),
     ...page("/contact"),
     ...(lang === DEFAULT_LANG ? page("/head-to-head") : []), // closed to crawlers in the others (robots.ts)
-    ...["athletes", "contests", "tournaments", "nations"].flatMap((list) => page(`/explore/${list}`, today)),
-    ...data.nations.flatMap((ioc) => page(`/countries/${ioc.toLowerCase()}`, today)),
+    ...["athletes", "contests", "tournaments", "nations"].flatMap((list) => page(`/explore/${list}`, changed)),
+    ...data.nations.flatMap((ioc) => page(`/countries/${ioc.toLowerCase()}`, changed)),
     ...data.tournaments.flatMap(([id, lastDay]) => page(`/tournaments/${id}`, lastDay)),
     // athletes in English only: about 15 thousand pages a language, the crawls of six
     // languages' athletes ran the server out of memory (2026-11-29); the other languages'
