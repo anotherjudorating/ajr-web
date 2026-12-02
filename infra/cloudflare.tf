@@ -303,6 +303,9 @@ resource "cloudflare_ruleset" "waf_custom" {
     # The same pages in another language live under a prefix ("/ru/athletes/...",
     # src/i18n/locales.ts): the "/*/" lines cover any prefix (the wildcard operator
     # knows only "*"), so a new language needs no change here.
+    # A filtered list is one with a query other than Next's own "_rsc": a click between
+    # the explore tabs asks for "/explore/athletes?_rsc=...", and a challenge there (a
+    # 403 page, not RSC) showed the site's error page on iPhones (December 2026).
     description = "www: a managed challenge on the heavy pages (scrapers)"
     action      = "managed_challenge"
     enabled     = true
@@ -314,14 +317,14 @@ resource "cloudflare_ruleset" "waf_custom" {
         http.request.uri.path eq "/head-to-head" or
         http.request.uri.path wildcard "/rankings/*/20*" or
         http.request.uri.path wildcard "/rankings/*/*/20*" or
-        (starts_with(http.request.uri.path, "/explore") and http.request.uri.query ne "") or
+        (starts_with(http.request.uri.path, "/explore") and any(http.request.uri.args.names[*] ne "_rsc")) or
         http.request.uri.path wildcard "/*/athletes/*" or
         http.request.uri.path wildcard "/*/tournaments/*" or
         http.request.uri.path wildcard "/*/contests/*" or
         http.request.uri.path wildcard "/*/head-to-head" or
         http.request.uri.path wildcard "/*/rankings/*/20*" or
         http.request.uri.path wildcard "/*/rankings/*/*/20*" or
-        (http.request.uri.path wildcard "/*/explore*" and http.request.uri.query ne "")
+        (http.request.uri.path wildcard "/*/explore*" and any(http.request.uri.args.names[*] ne "_rsc"))
       ))
     EOT
   }]
