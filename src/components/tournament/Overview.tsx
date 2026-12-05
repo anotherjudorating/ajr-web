@@ -27,12 +27,12 @@ const EXPERIENCE = 10; // rated contests before the tournament to count in the g
 const isMedal = (r: CompetitionResult) => r.result !== null && MEDALS.includes(r.result);
 const gainOf = (r: CompetitionResult) => r.score_after - r.score_before;
 
-// A weight's lines on the overview: its medallists once it is over (none before).
+// A weight's lines on the overview: its medallists as they come (the bronzes are fought
+// before the final), none before.
 type Line = { athleteId: number; kind: MedalKind; country: string | null; name: string; value: React.ReactNode };
 
 function linesOf(weight: Weight, medallists: CompetitionResult[]): Line[] {
   const won = medallists.filter((r) => r.weight === weight.api);
-  if (!won.some((r) => r.result === "gold")) return [];
   return won.map((r) => ({
     athleteId: r.athlete_id,
     kind: r.result as MedalKind,
@@ -85,7 +85,7 @@ type Gender = "men" | "women";
 
 // Men or women. Wide screens: every weight a row of its four medallists, as a weight's
 // page heads. Phones: a line each medallist, the weight (and Live) spanning its lines.
-// A weight not over: dashes (its chances are on its page).
+// A medal not yet decided: a dash (its chances are on the weight's page).
 function Podium({
   id,
   groups,
@@ -175,6 +175,12 @@ function Podium({
               <Link href={`/tournaments/${id}/${weight.slug}`} className="pl-3 hover:underline">
                 {label}
               </Link>
+              {/* the final still to come: dashes in the gold and silver columns */}
+              {[0, 1].slice(lines.filter((l) => l.kind !== "bronze").length).map((i) => (
+                <span key={`final-${i}`} className="pt-0.5 font-serif text-[16px] text-muted">
+                  —
+                </span>
+              ))}
               {lines.map((line) => (
                 <div
                   key={line.athleteId}

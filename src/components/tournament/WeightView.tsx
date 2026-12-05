@@ -108,10 +108,12 @@ export function WeightView({
   // a shared place: one more than those ranked above (1, 2, 3, 3, 5, 5, 7, 7, 9…)
   const places = table.map((r) => 1 + table.filter((o) => rank(o) < rank(r)).length);
   const podium = table.filter((r) => r.result && MEDALS.includes(r.result));
+  // over once its final is: before it, its bronzes are fought (the podium in the making)
+  const over = podium.some((r) => r.result === "gold");
 
   return (
     <>
-      {podium.length > 0 && (
+      {over && (
         <section className="mt-10 lg:mt-12">
           <div className={HEAD}>
             <h2 className={H2}>{d.tournament.podium.title}</h2>
@@ -146,10 +148,10 @@ export function WeightView({
         </section>
       )}
 
-      {podium.length === 0 && chances.length > 0 && <LikelyPodium rows={chances} />}
+      {!over && chances.length > 0 && <LikelyPodium rows={chances} won={podium} />}
 
       {/* the places, once the weight is over (under way, its chances say more) */}
-      {(table.length > 0 || chances.length > 0) && <Results rows={table} places={places} contests={contests} chances={podium.length ? [] : chances} bracket={bracket} />}
+      {(table.length > 0 || chances.length > 0) && <Results rows={table} places={places} contests={contests} chances={over ? [] : chances} bracket={bracket} />}
 
       {(rounds.length > 0 || bracket.length > 0) && (
         <Contests rounds={bracket.length ? roundsFromPlaces(bracket, contests) : rounds} contests={contests} places={bracket} />
@@ -159,12 +161,20 @@ export function WeightView({
 }
 
 // Before the weight is over: the likeliest podium, in grey (gold: the likeliest
-// champion; the others: the likeliest medallists after them).
-function LikelyPodium({ rows }: { rows: MedalChance[] }) {
+// champion; the others: the likeliest medallists after them). Once its bronzes are
+// fought (before the final): they in black, gold and silver the finalists in grey,
+// the likelier champion first.
+function LikelyPodium({ rows, won = [] }: { rows: MedalChance[]; won?: CompetitionResult[] }) {
   const { d } = useI18n();
-  const gold = [...rows].sort((a, b) => b.gold - a.gold)[0];
-  const others = rows.filter((r) => r.athlete_id !== gold.athlete_id).sort((a, b) => b.medal - a.medal).slice(0, 3);
   const kinds: MedalKind[] = ["gold", "silver", "bronze", "bronze"];
+  const bronzes = won.filter((r) => r.result === "bronze");
+  const open = rows.filter((r) => !bronzes.some((b) => b.athlete_id === r.athlete_id));
+  const byGold = [...open].sort((a, b) => b.gold - a.gold);
+  const gold = byGold[0];
+  const others = bronzes.length
+    ? [byGold[1], ...open.filter((r) => r !== gold && r !== byGold[1]).sort((a, b) => b.medal - a.medal)].filter(Boolean).slice(0, 3 - bronzes.length)
+    : open.filter((r) => r !== gold).sort((a, b) => b.medal - a.medal).slice(0, 3);
+  const likely = [gold, ...others].filter(Boolean);
   return (
     <section className="mt-10 lg:mt-12">
       <div className={HEAD}>
@@ -174,7 +184,7 @@ function LikelyPodium({ rows }: { rows: MedalChance[] }) {
         </Link>
       </div>
       <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-x-8 gap-y-6 md:gap-x-14">
-        {[gold, ...others].map((r, i) => (
+        {likely.map((r, i) => (
           <div key={r.athlete_id} className="flex items-start gap-3 min-w-0">
             <Medal kind={kinds[i]} predicted className="w-5 h-6" />
             <div className="min-w-0">
@@ -182,6 +192,20 @@ function LikelyPodium({ rows }: { rows: MedalChance[] }) {
                 {shortName(r.family_name, r.given_name)}
               </Link>
               <div className="mt-1 flex items-center gap-1.5 text-[12px] leading-[16px] text-muted">
+                <Flag ioc={r.country} />
+                <span className="font-medium">{r.country}</span>
+              </div>
+            </div>
+          </div>
+        ))}
+        {bronzes.map((r) => (
+          <div key={r.athlete_id} className="flex items-start gap-3 min-w-0">
+            <Medal kind="bronze" className="w-5 h-6" />
+            <div className="min-w-0">
+              <Link href={`/athletes/${r.athlete_id}`} className="font-serif block text-[18px] leading-[22px] sm:text-[20px] sm:leading-[24px] font-semibold text-ink hover:underline truncate">
+                {shortName(r.family_name, r.given_name)}
+              </Link>
+              <div className="mt-1 flex items-center gap-1.5 text-[12px] leading-[16px] text-ink">
                 <Flag ioc={r.country} />
                 <span className="font-medium">{r.country}</span>
               </div>
