@@ -108,6 +108,8 @@ export function WeightView({
   // a shared place: one more than those ranked above (1, 2, 3, 3, 5, 5, 7, 7, 9…)
   const places = table.map((r) => 1 + table.filter((o) => rank(o) < rank(r)).length);
   const podium = table.filter((r) => r.result && MEDALS.includes(r.result));
+  // over once its final is: before it, its bronzes are fought (the podium in the making)
+  const over = podium.some((r) => r.result === "gold");
 
   return (
     <>
@@ -117,6 +119,14 @@ export function WeightView({
             <h2 className={H2}>{d.tournament.podium.title}</h2>
           </div>
           <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-x-8 gap-y-6 md:gap-x-14">
+            {/* the bronzes are fought before the final: gold and silver empty until it */}
+            {!over &&
+              (["gold", "silver"] as const).map((kind) => (
+                <div key={kind} className="flex items-start gap-3 min-w-0">
+                  <Medal kind={kind} className="w-5 h-6" />
+                  <span className="font-serif text-[18px] leading-[22px] sm:text-[20px] sm:leading-[24px] text-muted">—</span>
+                </div>
+              ))}
             {podium.map((r) => (
               <div key={r.athlete_id} className="flex items-start gap-3 min-w-0">
                 <Medal kind={r.result as MedalKind} className="w-5 h-6" />
@@ -149,7 +159,7 @@ export function WeightView({
       {podium.length === 0 && chances.length > 0 && <LikelyPodium rows={chances} />}
 
       {/* the places, once the weight is over (under way, its chances say more) */}
-      {(table.length > 0 || chances.length > 0) && <Results rows={table} places={places} contests={contests} chances={podium.length ? [] : chances} bracket={bracket} />}
+      {(table.length > 0 || chances.length > 0) && <Results rows={table} places={places} contests={contests} chances={over ? [] : chances} bracket={bracket} />}
 
       {(rounds.length > 0 || bracket.length > 0) && (
         <Contests rounds={bracket.length ? roundsFromPlaces(bracket, contests) : rounds} contests={contests} places={bracket} />
