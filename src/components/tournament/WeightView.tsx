@@ -121,9 +121,10 @@ export function WeightView({
           <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-x-8 gap-y-6 md:gap-x-14">
             {/* the bronzes are fought before the final: gold and silver empty until it */}
             {!over &&
-              [0, 1].map((i) => (
-                <div key={`final-${i}`} className="flex items-start gap-3 min-w-0 font-serif text-[18px] leading-[22px] sm:text-[20px] sm:leading-[24px] text-muted">
-                  —
+              (["gold", "silver"] as const).map((kind) => (
+                <div key={kind} className="flex items-start gap-3 min-w-0">
+                  <Medal kind={kind} className="w-5 h-6" />
+                  <span className="font-serif text-[18px] leading-[22px] sm:text-[20px] sm:leading-[24px] text-muted">—</span>
                 </div>
               ))}
             {podium.map((r) => (
