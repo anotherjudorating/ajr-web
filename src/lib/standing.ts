@@ -74,3 +74,10 @@ export function standingOf(places: Places | null, weight: string | null, history
     p4pTop8: runs(p4p.map((place) => place !== null && place <= 8), mondayOf),
   };
 }
+
+// Today's place counts too: the weekly places end at the last Monday, so a place won
+// since (a tournament this week) would wait for the next Monday's table.
+export function withToday(standing: Standing | null, place: number | null, today: string): Standing | null {
+  if (!standing || place === null || place >= standing.best) return standing;
+  return { ...standing, best: place, bestOn: today };
+}

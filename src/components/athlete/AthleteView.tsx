@@ -5,7 +5,7 @@ import { useState } from "react";
 import { scrollWhileGrowing, useHash } from "@/components/anchors";
 import { SECTION, targetOf } from "@/lib/anchors";
 import { AthleteHeader } from "@/components/athlete/AthleteHeader";
-import { type Highlight, standingOf } from "@/lib/standing";
+import { type Highlight, standingOf, withToday } from "@/lib/standing";
 import { Breadcrumbs } from "@/components/Breadcrumbs";
 import { Contests, type ContestsPreset } from "@/components/athlete/Contests";
 import { FrequentOpponents, NextTournaments, Standouts } from "@/components/athlete/Lists";
@@ -41,6 +41,7 @@ export function AthleteView({
   // a point picked on the chart: its competitions' contests marked in the table
   const [marked, setMarked] = useState<{ ids: number[]; n: number } | null>(null);
   const contests = history.filter((contest) => contest.weight === weight);
+  const view = weightView(athlete, weight, history, places);
 
   // a longest run picked in the header: shown on the Rank chart
   const [run, setRun] = useState<Highlight | null>(null);
@@ -113,7 +114,7 @@ export function AthleteView({
       />
 
       {/* the place, the changes and the peak of the picked weight */}
-      <AthleteHeader athlete={{ ...athlete, ...weightView(athlete, weight, history, places) }} weight={weight} onWeight={pickWeight} today={today} inactive={inactive} standing={standingOf(places, weight, history)} run={run} onRun={setRun} />
+      <AthleteHeader athlete={{ ...athlete, ...view }} weight={weight} onWeight={pickWeight} today={today} inactive={inactive} standing={withToday(standingOf(places, weight, history), view.place, today)} run={run} onRun={setRun} />
       <RatingChart athlete={athlete} history={history} places={places} weight={weight} run={run} onRun={setRun} today={today} inactive={inactive} onPeriod={pickPeriod} />
       <Medals history={history} />
       <Contests
