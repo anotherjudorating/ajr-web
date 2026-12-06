@@ -255,12 +255,18 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
   }, []);
   // the point to keep in place: on the screen, and the bracket's point under it
   const anchor = useRef<{ x: number; y: number; left: number; top: number; zoom: number } | null>(null);
+  // the scale on the screen: a pinch sends several moves a frame, each before the
+  // last one is drawn; the point under the fingers is taken once, at the drawn scale
+  const drawn = useRef(zoom);
   const zoomAt = useCallback((next: number, x: number, y: number) => {
     const el = body.current;
     const z = clampZoom(next);
     if (!el || z === zoomRef.current) return;
-    const box = el.getBoundingClientRect();
-    anchor.current = { x, y, left: el.scrollLeft + x - box.left, top: el.scrollTop + y - box.top, zoom: zoomRef.current };
+    if (anchor.current) Object.assign(anchor.current, { x, y });
+    else {
+      const box = el.getBoundingClientRect();
+      anchor.current = { x, y, left: el.scrollLeft + x - box.left, top: el.scrollTop + y - box.top, zoom: drawn.current };
+    }
     zoomRef.current = z;
     setZoom(z);
   }, []);
@@ -268,6 +274,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
     const el = body.current;
     const a = anchor.current;
     anchor.current = null;
+    drawn.current = zoom;
     if (el && a) {
       const ratio = zoom / a.zoom;
       const box = el.getBoundingClientRect();
@@ -332,7 +339,8 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
     };
   }, [zoomAt]);
   return (
-    <div className="mt-4 [--row:76px] [--col:256px] sm:[--row:58px] sm:[--col:232px]">
+    // no node of the bracket anchors the page's scroll: a zoom moves them all
+    <div className="mt-4 [--row:76px] [--col:256px] sm:[--row:58px] sm:[--col:232px] [overflow-anchor:none]">
       <div className="pb-2">
         <div className="sticky top-[84px] md:top-16 z-20 bg-paper border-b border-rule">
           <div ref={head} className="overflow-hidden">
@@ -394,7 +402,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
             }
           }}
           onDragStart={(e) => e.preventDefault()}
-          style={{ cursor: wide ? "grab" : undefined, height: natural ? `min(${natural}px, calc(100svh - 160px))` : undefined, touchAction: "pan-x pan-y" }}
+          style={{ cursor: wide ? "grab" : undefined, height: natural ? `min(${natural}px, calc(100svh - 160px))` : undefined, touchAction: "pan-x pan-y", overflowAnchor: "none" }}
         >
         <div style={zoomed && natural ? { width: `calc((${width}) * ${zoom})`, height: natural * zoom } : undefined}>
         <div ref={content} style={scaled}>
