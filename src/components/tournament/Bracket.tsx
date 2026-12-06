@@ -215,7 +215,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
   const [wide, setWide] = useState(false);
   const measure = useCallback(() => {
     const el = body.current;
-    if (el) setWide(el.scrollWidth > el.clientWidth + 1);
+    if (el) setWide(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
   }, []);
   useEffect(() => {
     measure();
@@ -223,7 +223,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
     return () => window.removeEventListener("resize", measure);
   }, [measure]);
   // a mouse drags the bracket sideways; a drag is not a click on the box under it
-  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const drag = useRef<{ x: number; y: number; left: number; top: number; moved: boolean } | null>(null);
   const moved = useRef(false);
   // the repechage and the bronze medal contests in the first two rounds' columns, where
   // the bracket opens: each repechage's winner goes on to the bronze level with it
@@ -236,8 +236,8 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
   // the scale: two fingers on the bracket (a phone sees a few rounds at once at its full
   // size), a trackpad's pinch or Ctrl and the wheel on a computer; the whole bracket,
   // its text too, about the point between the fingers (or
-  // under the pointer), as a map. Its box stays a screen high at least: what is below
-  // does not jump up under the fingers.
+  // under the pointer), as a map. Its box scrolls both ways and keeps its height (the
+  // full bracket's, a screen at most) whatever the scale.
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(zoom);
   // scaled by a transform (Safari's zoom shrinks the boxes but not their text): the
@@ -260,7 +260,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
     const z = clampZoom(next);
     if (!el || z === zoomRef.current) return;
     const box = el.getBoundingClientRect();
-    anchor.current = { x, y, left: el.scrollLeft + x - box.left, top: y - box.top, zoom: zoomRef.current };
+    anchor.current = { x, y, left: el.scrollLeft + x - box.left, top: el.scrollTop + y - box.top, zoom: zoomRef.current };
     zoomRef.current = z;
     setZoom(z);
   }, []);
@@ -270,8 +270,9 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
     anchor.current = null;
     if (el && a) {
       const ratio = zoom / a.zoom;
-      el.scrollLeft = a.left * ratio - (a.x - el.getBoundingClientRect().left);
-      window.scrollBy(0, a.top * ratio - a.top);
+      const box = el.getBoundingClientRect();
+      el.scrollLeft = a.left * ratio - (a.x - box.left);
+      el.scrollTop = a.top * ratio - (a.y - box.top);
     }
     measure();
   }, [zoom, measure]);
@@ -282,7 +283,9 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
     const distance = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
     const middle = (e: TouchEvent) => [(e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2] as const;
     const start = (e: TouchEvent) => {
-      if (e.touches.length === 2) pinch = { distance: distance(e), zoom: zoomRef.current };
+      if (e.touches.length !== 2) return;
+      e.preventDefault(); // two fingers here are the bracket's: not the page's zoom, nor Safari's tabs
+      pinch = { distance: distance(e), zoom: zoomRef.current };
     };
     const move = (e: TouchEvent) => {
       if (!pinch || e.touches.length !== 2) return;
@@ -298,7 +301,8 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
       e.preventDefault();
       zoomAt(zoomRef.current * Math.exp(-e.deltaY / 100), e.clientX, e.clientY);
     };
-    // Safari pinches by its own gesture events (scale: of the gesture's start)
+    // Safari's own gesture events: on a Mac's trackpad its pinch; on an iPhone they come
+    // with the touches, which zoom already (both would fight), so only kept from the page
     let gestureFrom = 1;
     const gestureStart = (e: Event) => {
       e.preventDefault();
@@ -306,13 +310,14 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
     };
     const gestureChange = (e: Event) => {
       e.preventDefault();
+      if (pinch) return;
       const g = e as Event & { scale: number; clientX: number; clientY: number };
       zoomAt(gestureFrom * g.scale, g.clientX, g.clientY);
     };
     el.addEventListener("gesturestart", gestureStart);
     el.addEventListener("gesturechange", gestureChange);
     el.addEventListener("wheel", wheel, { passive: false });
-    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchstart", start, { passive: false });
     el.addEventListener("touchmove", move, { passive: false });
     el.addEventListener("touchend", end);
     el.addEventListener("touchcancel", end);
@@ -345,7 +350,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
         </div>
         <div
           ref={body}
-          className="overflow-x-auto"
+          className="overflow-auto overscroll-contain"
           onScroll={(e) => {
             if (head.current) head.current.scrollLeft = e.currentTarget.scrollLeft;
           }}
@@ -355,14 +360,15 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
           }}
           onPointerDown={(e) => {
             if (e.pointerType !== "mouse" || e.button !== 0) return;
-            drag.current = { x: e.clientX, left: e.currentTarget.scrollLeft, moved: false };
+            drag.current = { x: e.clientX, y: e.clientY, left: e.currentTarget.scrollLeft, top: e.currentTarget.scrollTop, moved: false };
             moved.current = false;
           }}
           onPointerMove={(e) => {
             const d = drag.current;
             if (!d) return;
             const dx = e.clientX - d.x;
-            if (!d.moved && Math.abs(dx) < 5) return;
+            const dy = e.clientY - d.y;
+            if (!d.moved && Math.hypot(dx, dy) < 5) return;
             if (!d.moved) {
               d.moved = moved.current = true;
               window.getSelection()?.removeAllRanges();
@@ -370,6 +376,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
               e.currentTarget.style.cursor = "grabbing";
             }
             e.currentTarget.scrollLeft = d.left - dx;
+            e.currentTarget.scrollTop = d.top - dy;
           }}
           onPointerUp={(e) => {
             drag.current = null;
@@ -387,7 +394,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
             }
           }}
           onDragStart={(e) => e.preventDefault()}
-          style={{ cursor: wide ? "grab" : undefined, minHeight: zoomed ? "calc(100svh - 160px)" : undefined }}
+          style={{ cursor: wide ? "grab" : undefined, height: natural ? `min(${natural}px, calc(100svh - 160px))` : undefined, touchAction: "pan-x pan-y" }}
         >
         <div style={zoomed && natural ? { width: `calc((${width}) * ${zoom})`, height: natural * zoom } : undefined}>
         <div ref={content} style={scaled}>
