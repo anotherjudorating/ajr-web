@@ -38,7 +38,8 @@ function labelOf(hit: SearchHit, f: Format): { name: string; detail: string } {
 // The header's search box and its instant results, as in the prototype: athletes,
 // tournaments and nations under the box, and "Search in Explore" for the rest.
 // `wide`: the phone's row, the results across the whole screen.
-export function SiteSearch({ wide = false, autoFocus = false }: { wide?: boolean; autoFocus?: boolean }) {
+// onDone: a result opened (the phone's search row closes)
+export function SiteSearch({ wide = false, autoFocus = false, onDone }: { wide?: boolean; autoFocus?: boolean; onDone?: () => void }) {
   const { d, f } = useI18n();
   const router = useRouter();
   const box = useRef<HTMLDivElement>(null);
@@ -64,6 +65,14 @@ export function SiteSearch({ wide = false, autoFocus = false }: { wide?: boolean
   const go = (href: string) => {
     setOpen(false);
     router.push(href);
+    onDone?.();
+  };
+  // a quick result picked: the box empty again, the keyboard closed on a phone
+  const picked = () => {
+    setOpen(false);
+    setQuery("");
+    (document.activeElement as HTMLElement | null)?.blur();
+    onDone?.();
   };
 
   return (
@@ -87,7 +96,12 @@ export function SiteSearch({ wide = false, autoFocus = false }: { wide?: boolean
             setOpen(false);
             e.currentTarget.blur();
           }
-          if (e.key === "Enter" && q.length >= 2) go(hits?.[0] ? hrefOf(hits[0]) : explore);
+          if (e.key === "Enter" && q.length >= 2) {
+            if (hits?.[0]) {
+              router.push(hrefOf(hits[0]));
+              picked();
+            } else go(explore);
+          }
         }}
         placeholder={d.site.search.placeholder}
         className={`w-full h-8 pl-8 pr-2.5 bg-paper border rounded-none text-[12px] text-ink placeholder:text-muted focus:outline-none focus:border-ink transition-colors ${wide ? "border-ink" : "border-rule"}`}
@@ -110,7 +124,7 @@ export function SiteSearch({ wide = false, autoFocus = false }: { wide?: boolean
                     <Link
                       key={`${kind}-${hit.id ?? hit.country}`}
                       href={hrefOf(hit)}
-                      onClick={() => setOpen(false)}
+                      onClick={picked}
                       className="flex items-center justify-between gap-3 px-3 h-8 text-[13px] text-ink hover:bg-panel"
                     >
                       <span className="flex items-center gap-1.5 min-w-0">
@@ -127,7 +141,10 @@ export function SiteSearch({ wide = false, autoFocus = false }: { wide?: boolean
           {hits.length === 0 && <div className="px-3 py-3 text-[13px] text-muted">{d.site.search.noMatches}</div>}
           <Link
             href={explore}
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              setOpen(false);
+              onDone?.();
+            }}
             className="flex items-center justify-between px-3 h-10 mt-1 border-t border-rule font-serif text-[14px] font-semibold text-claret hover:bg-panel"
           >
             {d.site.search.inExplore}

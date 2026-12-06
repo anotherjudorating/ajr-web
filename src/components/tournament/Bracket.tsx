@@ -245,6 +245,17 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
   const zoomed = zoom < 1;
   const scaled = zoomed ? { width, transform: `scale(${zoom})`, transformOrigin: "0 0" } : undefined;
   const content = useRef<HTMLDivElement>(null);
+  // the rounds' row: its text at full size whatever the scale, its columns over the
+  // bracket's (their widths and gaps scaled)
+  const roundsRow = (z: number) =>
+    z < 1
+      ? { gridTemplateColumns: `${14 * z}px repeat(${cols.length}, calc(var(--col) * ${z}))`, columnGap: `${16 * z}px`, width: `calc((${width}) * ${z})` }
+      : { gridTemplateColumns: template, columnGap: "16px", minWidth: width };
+  // for the pinch's handlers, attached once
+  const rowAt = useRef(roundsRow);
+  useLayoutEffect(() => {
+    rowAt.current = roundsRow;
+  });
   const [natural, setNatural] = useState<number | null>(null);
   useEffect(() => {
     const el = content.current;
@@ -286,21 +297,70 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
   useEffect(() => {
     const el = body.current;
     if (!el) return;
-    let pinch: { distance: number; zoom: number } | null = null;
+    // a pinch on a phone: drawn by a transform while the fingers move (Safari owns the
+    // box's scroll under the fingers and undoes any set then), the scale and the
+    // scroll set once they are lifted. The bracket's point under the fingers at the
+    // start (in its full-size units) stays under them.
+    let pinch: { distance: number; zoom: number; point: { x: number; y: number }; origin: { x: number; y: number }; to: number; at: readonly [number, number] } | null = null;
+    // the bracket's box and the rounds' row above it (the same columns: scaled alike,
+    // the row only sideways)
+    const preview = () => el.firstElementChild as HTMLElement | null;
+    const row = () => head.current?.firstElementChild as HTMLElement | null;
     const distance = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
     const middle = (e: TouchEvent) => [(e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2] as const;
     const start = (e: TouchEvent) => {
       if (e.touches.length !== 2) return;
       e.preventDefault(); // two fingers here are the bracket's: not the page's zoom, nor Safari's tabs
-      pinch = { distance: distance(e), zoom: zoomRef.current };
+      const box = el.getBoundingClientRect();
+      const [x, y] = middle(e);
+      // the point in the box's content (the scaled size), and in full-size units
+      const origin = { x: el.scrollLeft + x - box.left, y: el.scrollTop + y - box.top };
+      const z = zoomRef.current;
+      pinch = { distance: distance(e), zoom: z, origin, point: { x: origin.x / z, y: origin.y / z }, to: z, at: [x, y] };
     };
     const move = (e: TouchEvent) => {
       if (!pinch || e.touches.length !== 2) return;
       e.preventDefault(); // the bracket's zoom, not the page's
-      zoomAt((pinch.zoom * distance(e)) / pinch.distance, ...middle(e));
+      pinch.to = clampZoom((pinch.zoom * distance(e)) / pinch.distance);
+      pinch.at = middle(e);
+      const box = el.getBoundingClientRect();
+      const ratio = pinch.to / pinch.zoom;
+      const target = preview();
+      // the point follows the fingers, but no further than the scroll can go once they
+      // lift: the bracket stops at its edges, as it will stand
+      const edge = (point: number, at: number, size: number, view: number) => {
+        const scroll = point * ratio - at;
+        return scroll - Math.min(Math.max(scroll, 0), Math.max(0, size * ratio - view));
+      };
+      const shift = {
+        x: pinch.at[0] - box.left + el.scrollLeft - pinch.origin.x + edge(pinch.origin.x, pinch.at[0] - box.left, target?.offsetWidth ?? 0, el.clientWidth),
+        y: pinch.at[1] - box.top + el.scrollTop - pinch.origin.y + edge(pinch.origin.y, pinch.at[1] - box.top, target?.offsetHeight ?? 0, el.clientHeight),
+      };
+      if (target) {
+        target.style.transformOrigin = `${pinch.origin.x}px ${pinch.origin.y}px`;
+        target.style.transform = `translate(${shift.x}px, ${shift.y}px) scale(${ratio})`;
+      }
+      const rounds = row();
+      if (rounds) {
+        Object.assign(rounds.style, rowAt.current(Math.min(pinch.to, 0.999)), { transform: `translateX(${pinch.origin.x * (1 - ratio) + shift.x}px)` });
+      }
     };
     const end = (e: TouchEvent) => {
-      if (e.touches.length < 2) pinch = null;
+      if (!pinch || e.touches.length >= 2) return;
+      const p = pinch;
+      pinch = null;
+      for (const target of [preview(), row()]) {
+        if (!target) continue;
+        target.style.transform = "";
+        target.style.transformOrigin = "";
+      }
+      const rounds = row();
+      if (rounds) Object.assign(rounds.style, { width: "", minWidth: "", columnGap: "", gridTemplateColumns: "" }, rowAt.current(p.to));
+      if (p.to === zoomRef.current) return;
+      // the full-size point under the fingers now: as drawn by the scroll set after
+      anchor.current = { x: p.at[0], y: p.at[1], left: p.point.x * p.zoom, top: p.point.y * p.zoom, zoom: p.zoom };
+      zoomRef.current = p.to;
+      setZoom(p.to);
     };
     // a trackpad's pinch (and Ctrl with the wheel) comes as a wheel with Ctrl held
     const wheel = (e: WheelEvent) => {
@@ -344,15 +404,13 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
       <div className="pb-2">
         <div className="sticky top-[84px] md:top-16 z-20 bg-paper border-b border-rule">
           <div ref={head} className="overflow-hidden">
-            <div style={zoomed ? { width: `calc((${width}) * ${zoom})`, height: `calc(2rem * ${zoom})` } : undefined}>
-            <div className="grid gap-x-4 h-8 items-center" style={{ gridTemplateColumns: template, minWidth: width, ...scaled }}>
+            <div className="grid h-8 items-center" style={roundsRow(zoom)}>
               <span />
               {cols.map((col) => (
-                <div key={col.code} className="text-[11px] font-semibold uppercase tracking-wider text-muted">
+                <div key={col.code} className="text-[11px] font-semibold uppercase tracking-wider text-muted whitespace-nowrap">
                   {col.code === "F" ? d.common.rounds.F : col.code}
                 </div>
               ))}
-            </div>
             </div>
           </div>
         </div>

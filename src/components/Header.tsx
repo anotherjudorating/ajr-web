@@ -82,7 +82,7 @@ export function Header({ pathname }: { pathname: string }) {
         <div className="flex md:hidden h-12 px-4 items-center justify-between w-full">
           {mobileSearch ? (
             <div className="flex items-center gap-2 w-full">
-              <SiteSearch wide autoFocus />
+              <SiteSearch wide autoFocus onDone={() => setMobileSearch(false)} />
               <button
                 type="button"
                 aria-label={d.site.header.closeSearch}
