@@ -235,11 +235,24 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
   const open: Slot = { kind: "open" };
   // the scale: two fingers on the bracket (a phone sees a few rounds at once at its full
   // size), a trackpad's pinch or Ctrl and the wheel on a computer; the whole bracket,
-  // its text too, as the page's own zoom, about the point between the fingers (or
+  // its text too, about the point between the fingers (or
   // under the pointer), as a map. Its box stays a screen high at least: what is below
   // does not jump up under the fingers.
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(zoom);
+  // scaled by a transform (Safari's zoom shrinks the boxes but not their text): the
+  // content at its full width, and a box of its scaled size around it to scroll
+  const zoomed = zoom < 1;
+  const scaled = zoomed ? { width, transform: `scale(${zoom})`, transformOrigin: "0 0" } : undefined;
+  const content = useRef<HTMLDivElement>(null);
+  const [natural, setNatural] = useState<number | null>(null);
+  useEffect(() => {
+    const el = content.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setNatural(el.offsetHeight)); // a transform leaves it as laid out
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   // the point to keep in place: on the screen, and the bracket's point under it
   const anchor = useRef<{ x: number; y: number; left: number; top: number; zoom: number } | null>(null);
   const zoomAt = useCallback((next: number, x: number, y: number) => {
@@ -318,13 +331,15 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
       <div className="pb-2">
         <div className="sticky top-[84px] md:top-16 z-20 bg-paper border-b border-rule">
           <div ref={head} className="overflow-hidden">
-            <div className="grid gap-x-4 h-8 items-center" style={{ gridTemplateColumns: template, minWidth: width, zoom }}>
+            <div style={zoomed ? { width: `calc((${width}) * ${zoom})`, height: `calc(2rem * ${zoom})` } : undefined}>
+            <div className="grid gap-x-4 h-8 items-center" style={{ gridTemplateColumns: template, minWidth: width, ...scaled }}>
               <span />
               {cols.map((col) => (
                 <div key={col.code} className="text-[11px] font-semibold uppercase tracking-wider text-muted">
                   {col.code === "F" ? d.common.rounds.F : col.code}
                 </div>
               ))}
+            </div>
             </div>
           </div>
         </div>
@@ -372,9 +387,11 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
             }
           }}
           onDragStart={(e) => e.preventDefault()}
-          style={{ cursor: wide ? "grab" : undefined, minHeight: zoom < 1 ? "calc(100svh - 160px)" : undefined }}
+          style={{ cursor: wide ? "grab" : undefined, minHeight: zoomed ? "calc(100svh - 160px)" : undefined }}
         >
-        <div className="grid gap-x-4 mt-2" style={{ gridTemplateColumns: template, gridTemplateRows: `repeat(${rows}, ${ROW})`, minWidth: width, zoom }}>
+        <div style={zoomed && natural ? { width: `calc((${width}) * ${zoom})`, height: natural * zoom } : undefined}>
+        <div ref={content} style={scaled}>
+        <div className="grid gap-x-4 mt-2" style={{ gridTemplateColumns: template, gridTemplateRows: `repeat(${rows}, ${ROW})`, minWidth: width }}>
           {pools.map((pool, p) => (
             <Fragment key={pool}>
               {/* the pool: a band behind its rounds, its letter at the left */}
@@ -416,7 +433,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
         {/* the repechage and the bronze medal contests, scrolling with the bracket */}
         <div
           className="grid gap-x-4 mt-6 pt-2 border-t border-rule"
-          style={{ gridTemplateColumns: template, gridTemplateRows: `24px repeat(${medalRows}, ${ROW})`, minWidth: width, zoom }}
+          style={{ gridTemplateColumns: template, gridTemplateRows: `24px repeat(${medalRows}, ${ROW})`, minWidth: width }}
         >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-muted self-center" style={{ gridColumn: repColumn + 2, gridRow: 1 }}>
             {d.common.rounds.REP}
@@ -440,6 +457,8 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
               </div>
             </Fragment>
           ))}
+        </div>
+        </div>
         </div>
         </div>
       </div>
