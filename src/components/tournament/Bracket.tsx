@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/Link";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Flag } from "@/components/Flag";
 import { isUpset } from "@/components/rankings/Changes";
@@ -188,6 +188,8 @@ function Box({ slot }: { slot: Slot }) {
 // a slot of the first round, its gap included, and a round's width: on a phone bigger
 // boxes and more room between them (the --row and --col of the bracket's box)
 const ROW = "var(--row)";
+const MIN_ZOOM = 0.3; // a bracket of 64 on a phone's width
+const clampZoom = (z: number) => Math.min(1, Math.max(MIN_ZOOM, Math.round(z * 100) / 100));
 const POOLS = ["A", "B", "C", "D"];
 export function Bracket({ contests, places = [] }: { contests: CompetitionContest[]; places?: Place[] }) {
   const { d, t } = useI18n();
@@ -231,12 +233,92 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
   const br = side("BR");
   const medalRows = Math.max(rep.length, br.length, 2);
   const open: Slot = { kind: "open" };
+  // the scale: two fingers on the bracket (a phone sees a few rounds at once at its full
+  // size), a trackpad's pinch or Ctrl and the wheel on a computer; the whole bracket,
+  // its text too, as the page's own zoom, about the point between the fingers (or
+  // under the pointer), as a map. Its box stays a screen high at least: what is below
+  // does not jump up under the fingers.
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(zoom);
+  // the point to keep in place: on the screen, and the bracket's point under it
+  const anchor = useRef<{ x: number; y: number; left: number; top: number; zoom: number } | null>(null);
+  const zoomAt = useCallback((next: number, x: number, y: number) => {
+    const el = body.current;
+    const z = clampZoom(next);
+    if (!el || z === zoomRef.current) return;
+    const box = el.getBoundingClientRect();
+    anchor.current = { x, y, left: el.scrollLeft + x - box.left, top: y - box.top, zoom: zoomRef.current };
+    zoomRef.current = z;
+    setZoom(z);
+  }, []);
+  useLayoutEffect(() => {
+    const el = body.current;
+    const a = anchor.current;
+    anchor.current = null;
+    if (el && a) {
+      const ratio = zoom / a.zoom;
+      el.scrollLeft = a.left * ratio - (a.x - el.getBoundingClientRect().left);
+      window.scrollBy(0, a.top * ratio - a.top);
+    }
+    measure();
+  }, [zoom, measure]);
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    let pinch: { distance: number; zoom: number } | null = null;
+    const distance = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
+    const middle = (e: TouchEvent) => [(e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2] as const;
+    const start = (e: TouchEvent) => {
+      if (e.touches.length === 2) pinch = { distance: distance(e), zoom: zoomRef.current };
+    };
+    const move = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault(); // the bracket's zoom, not the page's
+      zoomAt((pinch.zoom * distance(e)) / pinch.distance, ...middle(e));
+    };
+    const end = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = null;
+    };
+    // a trackpad's pinch (and Ctrl with the wheel) comes as a wheel with Ctrl held
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      zoomAt(zoomRef.current * Math.exp(-e.deltaY / 100), e.clientX, e.clientY);
+    };
+    // Safari pinches by its own gesture events (scale: of the gesture's start)
+    let gestureFrom = 1;
+    const gestureStart = (e: Event) => {
+      e.preventDefault();
+      gestureFrom = zoomRef.current;
+    };
+    const gestureChange = (e: Event) => {
+      e.preventDefault();
+      const g = e as Event & { scale: number; clientX: number; clientY: number };
+      zoomAt(gestureFrom * g.scale, g.clientX, g.clientY);
+    };
+    el.addEventListener("gesturestart", gestureStart);
+    el.addEventListener("gesturechange", gestureChange);
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("touchstart", start, { passive: true });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    return () => {
+      el.removeEventListener("gesturestart", gestureStart);
+      el.removeEventListener("gesturechange", gestureChange);
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+    };
+  }, [zoomAt]);
   return (
     <div className="mt-4 [--row:76px] [--col:256px] sm:[--row:58px] sm:[--col:232px]">
       <div className="pb-2">
         <div className="sticky top-[84px] md:top-16 z-20 bg-paper border-b border-rule">
           <div ref={head} className="overflow-hidden">
-            <div className="grid gap-x-4 h-8 items-center" style={{ gridTemplateColumns: template, minWidth: width }}>
+            <div className="grid gap-x-4 h-8 items-center" style={{ gridTemplateColumns: template, minWidth: width, zoom }}>
               <span />
               {cols.map((col) => (
                 <div key={col.code} className="text-[11px] font-semibold uppercase tracking-wider text-muted">
@@ -290,9 +372,9 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
             }
           }}
           onDragStart={(e) => e.preventDefault()}
-          style={{ cursor: wide ? "grab" : undefined }}
+          style={{ cursor: wide ? "grab" : undefined, minHeight: zoom < 1 ? "calc(100svh - 160px)" : undefined }}
         >
-        <div className="grid gap-x-4 mt-2" style={{ gridTemplateColumns: template, gridTemplateRows: `repeat(${rows}, ${ROW})`, minWidth: width }}>
+        <div className="grid gap-x-4 mt-2" style={{ gridTemplateColumns: template, gridTemplateRows: `repeat(${rows}, ${ROW})`, minWidth: width, zoom }}>
           {pools.map((pool, p) => (
             <Fragment key={pool}>
               {/* the pool: a band behind its rounds, its letter at the left */}
@@ -334,7 +416,7 @@ export function Bracket({ contests, places = [] }: { contests: CompetitionContes
         {/* the repechage and the bronze medal contests, scrolling with the bracket */}
         <div
           className="grid gap-x-4 mt-6 pt-2 border-t border-rule"
-          style={{ gridTemplateColumns: template, gridTemplateRows: `24px repeat(${medalRows}, ${ROW})`, minWidth: width }}
+          style={{ gridTemplateColumns: template, gridTemplateRows: `24px repeat(${medalRows}, ${ROW})`, minWidth: width, zoom }}
         >
           <div className="text-[11px] font-semibold uppercase tracking-wider text-muted self-center" style={{ gridColumn: repColumn + 2, gridRow: 1 }}>
             {d.common.rounds.REP}
