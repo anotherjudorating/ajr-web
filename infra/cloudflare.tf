@@ -327,6 +327,21 @@ resource "cloudflare_ruleset" "waf_custom" {
         (http.request.uri.path wildcard "/*/explore*" and any(http.request.uri.args.names[*] ne "_rsc"))
       ))
     EOT
+    }, {
+    # December 2026: thousands of "visits" a day to the home page, each one page, all
+    # with the same Chrome on Linux and a referer of Google, from the US, Britain and
+    # Canada in bursts, while Search Console counted a few clicks: a headless browser
+    # (it runs the page, so the people's statistics counted it, and Render's bandwidth
+    # paid for it). A person with that browser passes the challenge in a second.
+    description = "www: a managed challenge on the home page for Chrome on Linux from Google (fake visits)"
+    action      = "managed_challenge"
+    enabled     = true
+    expression  = <<-EOT
+      (http.host eq "www.${var.domain}" and not cf.client.bot
+        and http.request.uri.path eq "/"
+        and http.user_agent contains "X11; Linux x86_64"
+        and http.referer contains "google.")
+    EOT
   }]
 }
 
