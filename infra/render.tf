@@ -35,7 +35,7 @@ resource "render_web_service" "web" {
 
   # Render injects PORT for the start command; it is also an explicit env var on the
   # service (found), so it is listed, or the import would plan its removal.
-  env_vars = {
+  env_vars = merge({
     PORT         = { value = "10000" }
     SUPABASE_URL = { value = "https://${var.supabase_project_ref}.supabase.co" }
     SUPABASE_KEY = { value = var.supabase_publishable_key }
@@ -45,7 +45,15 @@ resource "render_web_service" "web" {
     # Past weeks' tables from R2 (ajr-web src/lib/tables.ts); removing it sends every
     # past day back to the database (the way back).
     AJR_DATA_URL = { value = "https://data.${var.domain}" }
-  }
+    }, var.r2_read_access_key_id == "" ? {} : {
+    # The site's reads of the same files, straight from the bucket through R2's S3
+    # endpoint with a read-only key: data.<domain> is behind the zone's Bot Fight Mode,
+    # which took Render for a bot (cloudflare.tf). The pages' links stay on data.<domain>.
+    AJR_R2_ENDPOINT          = { value = "https://${var.cloudflare_account_id}.r2.cloudflarestorage.com" }
+    AJR_R2_BUCKET            = { value = "ajr-data" }
+    AJR_R2_ACCESS_KEY_ID     = { value = var.r2_read_access_key_id }
+    AJR_R2_SECRET_ACCESS_KEY = { value = var.r2_read_secret_access_key }
+  })
 
   # Only the primary domain is listed: Render adds the apex as a redirect to www by
   # itself (redirect_for_name = www), and the provider keeps auto-generated

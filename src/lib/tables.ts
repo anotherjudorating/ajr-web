@@ -12,12 +12,28 @@
 // off by its kill switch, a network error — returns null, and lib/api.ts asks the
 // database as before. So unsetting AJR_DATA_URL is the way back.
 
+import { AwsClient } from "aws4fetch";
 import { cacheLife } from "next/cache";
 
 import type { CountryWeek } from "@/lib/api";
 import type { Places } from "@/lib/places";
 
 const DATA_URL = process.env.AJR_DATA_URL; // https://data.anotherjudorating.com
+// The server reads the bucket itself through R2's S3 endpoint when it has a read-only
+// key (infra/render.tf): data.<domain> is behind the zone's Bot Fight Mode, which takes
+// Render for a bot (403). Without the key, through DATA_URL as before; the links the
+// pages show stay on DATA_URL either way.
+const R2_ENDPOINT = process.env.AJR_R2_ENDPOINT; // https://<account>.r2.cloudflarestorage.com
+const R2_BUCKET = process.env.AJR_R2_BUCKET;
+const r2 =
+  R2_ENDPOINT && R2_BUCKET && process.env.AJR_R2_ACCESS_KEY_ID && process.env.AJR_R2_SECRET_ACCESS_KEY
+    ? new AwsClient({
+        accessKeyId: process.env.AJR_R2_ACCESS_KEY_ID,
+        secretAccessKey: process.env.AJR_R2_SECRET_ACCESS_KEY,
+        service: "s3",
+        region: "auto",
+      })
+    : null;
 const TIMEOUT_MS = 5000;
 
 type ArchiveFile = { bytes: number; rows: number; sha256: string; updated_at: string };
@@ -36,7 +52,10 @@ type Manifest = {
 async function get<T>(path: string): Promise<T | null> {
   if (!DATA_URL) return null;
   try {
-    const response = await fetch(`${DATA_URL}/${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const signal = AbortSignal.timeout(TIMEOUT_MS);
+    const response = r2
+      ? await r2.fetch(`${R2_ENDPOINT}/${R2_BUCKET}/${path}`, { signal })
+      : await fetch(`${DATA_URL}/${path}`, { signal });
     if (!response.ok) {
       if (response.status !== 404) console.warn(`tables: ${path}: HTTP ${response.status}`);
       return null;

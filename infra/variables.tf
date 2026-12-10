@@ -82,3 +82,17 @@ variable "owner_email" {
   type        = string
   sensitive   = true
 }
+
+variable "r2_read_access_key_id" {
+  description = "Access Key ID of an R2 API token with Object Read only on the bucket ajr-data (Cloudflare → R2 → Manage API tokens): the site reads its files through R2's S3 endpoint, not data.<domain>. Empty: through data.<domain> as before."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
+variable "r2_read_secret_access_key" {
+  description = "Secret Access Key of that token"
+  type        = string
+  sensitive   = true
+  default     = ""
+}
