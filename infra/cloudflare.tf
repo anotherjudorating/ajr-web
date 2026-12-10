@@ -387,3 +387,15 @@ locals {
     : "(http.host eq \"data.${var.domain}\" and not ip.src in {${join(" ", var.render_outbound_ips)}})"
   )
 }
+
+# Bot Fight Mode (free; the paid Super Bot Fight Mode is not used): Cloudflare challenges
+# what it scores as a bot, everywhere on the zone, with no exceptions on the free plan.
+# December 2026: browsers driven by scripts sent thousands of "visits" a day and passed
+# the managed challenges. Watch for what it may also stop: the site's own reads of
+# data.<domain> from Render (the tables fall back to the database: "tables: ... HTTP 403"
+# in Render's log), the update job's POST to /api/revalidate, and scripts downloading
+# the open data. Turned off by fight_mode = false.
+resource "cloudflare_bot_management" "site" {
+  zone_id    = data.cloudflare_zone.site.zone_id
+  fight_mode = true
+}
