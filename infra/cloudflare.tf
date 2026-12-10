@@ -395,7 +395,9 @@ locals {
 # data.<domain> from Render (the tables fall back to the database: "tables: ... HTTP 403"
 # in Render's log), the update job's POST to /api/revalidate, and scripts downloading
 # the open data. Turned off by fight_mode = false.
+# enable_js: the invisible JavaScript detections, which the API requires for fight_mode.
 resource "cloudflare_bot_management" "site" {
   zone_id    = data.cloudflare_zone.site.zone_id
+  enable_js  = true
   fight_mode = true
 }
