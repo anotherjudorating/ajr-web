@@ -15,7 +15,11 @@ const CRAWLER =
 
 // Render's own address (ajr-web.onrender.com) reaches the site without Cloudflare,
 // and so without its challenge (ajr-web/infra, waf_custom): sent to the site's address.
+// Except /api/revalidate: the update job calls it there (ajr-backend refresh-site.sh),
+// as the zone's Bot Fight Mode blocks GitHub's runners and has no exceptions on the
+// free plan; the route asks for the secret anyway.
 const ORIGIN_HOST = /\.onrender\.com$/;
+const ORIGIN_OPEN = new Set(["/api/revalidate"]);
 
 // The pages live under app/[lang]/ (src/i18n/locales.ts). English has no prefix in
 // its addresses: "/rankings/men-73" is rewritten to "/en/rankings/men-73" inside, the
@@ -32,7 +36,7 @@ function language(pathname: string): { rewrite?: string; redirect?: string } {
 }
 
 export function proxy(request: NextRequest) {
-  if (ORIGIN_HOST.test(request.headers.get("host") ?? "")) {
+  if (ORIGIN_HOST.test(request.headers.get("host") ?? "") && !ORIGIN_OPEN.has(request.nextUrl.pathname)) {
     const { pathname, search } = request.nextUrl;
     return NextResponse.redirect(`${SITE}${pathname}${search}`, 308);
   }
